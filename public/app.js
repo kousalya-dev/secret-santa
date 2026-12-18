@@ -37,6 +37,20 @@ async function copy(text) {
   try { await navigator.clipboard.writeText(text); toast('Copied! 🎄'); } catch { prompt('Copy this:', text); }
 }
 
+function shrink(file, max = 480) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      resolve(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => reject(new Error('Could not read that image. Try a JPG or PNG.'));
+    img.src = u;
+  });
+}
+
 /* ---------- snow + confetti ---------- */
 (function snow() {
   const c = document.getElementById('snow'), x = c.getContext('2d'); let w, hh, flakes = [];
@@ -144,10 +158,26 @@ async function hostTab(code, room, box, setRoom) {
     r = await api('addPeople', { code, hostPass: pass, names: list }); names.value = ''; paint();
   });
 
+  const thumbs = {};
+  const photoBtn = (p) => {
+    const f = h('input', { type: 'file', accept: 'image/*', hidden: true });
+    const b = h('button', { class: 'ghost', title: 'Upload photo' }, p.hasPhoto ? '📷 ✓' : '📷 Upload');
+    b.onclick = () => f.click();
+    f.onchange = async () => {
+      if (!f.files[0]) return;
+      b.disabled = true; b.textContent = '…';
+      try { const data = await shrink(f.files[0]); r = await api('setPhoto', { code, hostPass: pass, id: p.id, data }); thumbs[p.id] = data; toast('Photo saved 📷'); } catch (e) { toast(e.message); }
+      paint();
+    };
+    return h('span', {}, b, f);
+  };
+
   function paint() {
     const drawn = r.phase === 'drawn';
     list.replaceChildren(...r.people.map((p) => h('div', { class: 'chip' },
+      thumbs[p.id] && h('img', { class: 'thumb', src: thumbs[p.id], alt: '' }),
       h('span', { class: 'n' }, p.name),
+      photoBtn(p),
       drawn ? h('span', { class: 'tag ' + (p.picked ? 'pick' : '') }, p.picked ? '🎁 picked' : 'waiting')
             : h('span', { class: 'tag ' + (p.joined ? 'yes' : '') }, p.joined ? '✓ joined' : 'not joined'),
       !drawn && h('button', { class: 'x', title: 'Remove', onclick: async () => { try { r = await api('removePerson', { code, hostPass: pass, id: p.id }); paint(); } catch (e) { toast(e.message); } } }, '×'))));
@@ -299,16 +329,29 @@ async function enter(code, sess, box, setRoom) {
     let mapLink = null;
     try { const u = new URL(g.mapUrl); if (/^https?:$/.test(u.protocol)) mapLink = u.toString(); } catch {}
     const tel = g.phone.replace(/[^\d+]/g, '');
-    ov.firstChild.replaceChildren(
+    const row = (label, value, text) => h('div', { class: 'info' },
+      h('div', { class: 'top' }, h('b', {}, label), h('button', { class: 'mini', onclick: () => copy(text) }, '📋 Copy')),
+      value);
+    const all = ['Name: ' + g.name, 'Phone: ' + g.phone, 'Address: ' + g.address, 'Location: ' + (mapLink || g.mapUrl), 'Delivery apps: ' + (g.apps || []).join(', ')].join('\n');
+    const save = () => {
+      const a = h('a', { href: URL.createObjectURL(new Blob([all + '\n'], { type: 'text/plain' })), download: 'Secret Santa - ' + g.name.replace(/[^\p{L}\p{N} ]/gu, '') + '.txt' });
+      document.body.append(a); a.click(); a.remove();
+    };
+    ov.firstChild.replaceChildren(...[
+      g.photo && h('img', { class: 'avatar', src: g.photo, alt: g.name }),
       h('small', {}, 'You are Secret Santa for'),
       h('div', { class: 'who' }, g.name),
-      h('div', { class: 'info' }, h('b', {}, 'Phone'), h('a', { href: 'tel:' + tel, style: 'color:#8f0a20' }, g.phone)),
-      h('div', { class: 'info' }, h('b', {}, 'Address'), g.address),
+      row('Phone', h('a', { href: 'tel:' + tel, style: 'color:#8f0a20' }, g.phone), g.phone),
+      row('Address', g.address, g.address),
+      mapLink && row('Location link', h('a', { href: mapLink, target: '_blank', rel: 'noopener noreferrer', style: 'color:#146a44;word-break:break-all' }, mapLink), mapLink),
       h('div', { class: 'info' }, h('b', {}, 'Delivery apps there'), (g.apps || []).join(', ')),
       mapLink && h('a', { class: 'btn green', href: mapLink, target: '_blank', rel: 'noopener noreferrer' }, '📍 Open location'),
-      h('button', { onclick: () => copy(`${g.name}\n${g.phone}\n${g.address}\nDelivery apps: ${(g.apps || []).join(', ')}\n${mapLink || ''}`) }, '📋 Copy details'),
+      h('button', { onclick: () => copy(all) }, '📋 Copy all details'),
+      h('button', { onclick: save }, '⬇️ Download details'),
+      g.photo && h('a', { class: 'btn', href: g.photo, download: 'photo.jpg' }, '🖼️ Save photo'),
       h('button', { class: 'ghost', style: 'color:#555;border-color:#ccc', onclick: () => ov.remove() }, 'Close'),
-      h('p', { class: 'secret' }, '🤫 Shh. Keep it a secret until gift day!'));
+      h('p', { class: 'secret' }, '🤫 Shh. Keep it a secret until gift day!'),
+    ].filter(Boolean));
   };
   paint();
   timer = setInterval(async () => {
