@@ -33,7 +33,7 @@ function publicRoom(room, host) {
     phase: room.phase,
     people: room.people.map((p) => ({
       id: p.id, name: p.name, joined: p.joined,
-      ...(host ? { picked: room.slotOf[p.id] !== undefined } : {}),
+      ...(host ? { picked: room.slotOf[p.id] !== undefined, hasPhoto: !!p.hasPhoto } : {}),
     })),
     cards: room.people.length,
     taken: Object.keys(room.cards).map(Number),
@@ -130,6 +130,18 @@ const actions = {
     return publicRoom(room, true);
   },
 
+  async setPhoto(b, room) {
+    await authHost(room, b.hostPass);
+    const p = room.people.find((x) => x.id === b.id);
+    if (!p) throw new HttpError(404, 'Person not found');
+    const data = String(b.data ?? '');
+    if (data.length > 200000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data)) throw new HttpError(400, 'Photo must be a JPEG under 150 KB');
+    await store.setPhoto(room.code, p.id, data);
+    p.hasPhoto = true;
+    await store.set(room.code, room);
+    return publicRoom(room, true);
+  },
+
   async join(b, room) {
     const p = room.people.find((x) => x.id === b.id);
     if (!p) throw new HttpError(404, 'Pick your name from the list');
@@ -184,9 +196,10 @@ const actions = {
       await store.set(room.code, room);
     }
     const r = room.people.find((p) => p.id === room.assign[me.id]);
+    const photo = r.hasPhoto ? await store.getPhoto(room.code, r.id) : null;
     return {
       slot,
-      giftee: { name: r.name, phone: r.phone, address: r.address, mapUrl: r.mapUrl, apps: r.apps || [] },
+      giftee: { name: r.name, phone: r.phone, address: r.address, mapUrl: r.mapUrl, apps: r.apps || [], photo },
       room: publicRoom(room, false),
     };
   },
