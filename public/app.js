@@ -65,8 +65,8 @@ function confetti() {
 let timer = null;
 function route() {
   clearInterval(timer); timer = null;
-  const m = location.hash.match(/^#\/r\/([A-Za-z0-9]+)/);
-  if (m) roomPage(m[1].toUpperCase()); else home();
+  const m = location.hash.match(/^#\/([rh])\/([A-Za-z0-9]+)/);
+  if (m) roomPage(m[2].toUpperCase(), m[1] === 'h'); else home();
 }
 addEventListener('hashchange', route);
 
@@ -79,7 +79,7 @@ function home() {
   create.onclick = () => busy(create, e1, async () => {
     const { code } = await api('createRoom', { name: name.value, hostPass: pass.value });
     LS.set('ssh:' + code, pass.value); LS.set('tab:' + code, 'host');
-    location.hash = '#/r/' + code;
+    location.hash = '#/h/' + code;
   });
   const code = h('input', { placeholder: 'ABCDE', maxlength: 10, style: 'text-transform:uppercase;letter-spacing:4px;text-align:center' });
   const go = h('button', { class: 'green full' }, '🎁 Join with code');
@@ -91,7 +91,7 @@ function home() {
 }
 
 /* ---------- room ---------- */
-async function roomPage(code) {
+async function roomPage(code, isHost) {
   mount(hero(), h('div', { class: 'big' }, h('span', { class: 'spin' })));
   let room;
   try { room = await api('getRoom', { code }); } catch (e) {
@@ -99,14 +99,14 @@ async function roomPage(code) {
     return;
   }
   const hostPass = LS.get('ssh:' + code);
-  let tab = LS.get('tab:' + code) || (hostPass ? 'host' : 'play');
+  let tab = isHost ? (LS.get('tab:' + code) || 'host') : 'play';
   const content = h('div');
   const head = h('div');
   const draw = () => {
-    head.replaceChildren(h('div', { class: 'hero' }, h('span', { class: 'emoji' }, '🎅'), h('h1', {}, room.name), h('p', {}, 'Room ' + room.code)),
-      h('div', { class: 'tabs' },
+    head.replaceChildren(...[h('div', { class: 'hero' }, h('span', { class: 'emoji' }, '🎅'), h('h1', {}, room.name), h('p', {}, 'Room ' + room.code)),
+      isHost && h('div', { class: 'tabs' },
         h('button', { class: tab === 'play' ? 'on' : '', onclick: () => { tab = 'play'; LS.set('tab:' + code, tab); draw(); } }, '🎁 Play'),
-        h('button', { class: tab === 'host' ? 'on' : '', onclick: () => { tab = 'host'; LS.set('tab:' + code, tab); draw(); } }, '👑 Host')));
+        h('button', { class: tab === 'host' ? 'on' : '', onclick: () => { tab = 'host'; LS.set('tab:' + code, tab); draw(); } }, '👑 Host'))].filter(Boolean));
     clearInterval(timer);
     (tab === 'host' ? hostTab : playTab)(code, room, content, (r) => { room = r; });
   };
@@ -197,7 +197,7 @@ function joinForms(code, room, box, setRoom, prefill) {
     const toggles = h('div', { class: 'tabs' },
       h('button', { class: mode === 'join' ? 'on' : '', onclick: () => { mode = 'join'; render(); } }, 'New here'),
       h('button', { class: mode === 'login' ? 'on' : '', onclick: () => { mode = 'login'; render(); } }, 'Already joined'));
-    wrap.replaceChildren(prefill ? null : toggles, mode === 'join' ? joinForm() : loginForm());
+    wrap.replaceChildren(...(prefill ? [] : [toggles]), mode === 'join' ? joinForm() : loginForm());
   };
   function joinForm() {
     if (room.phase !== 'joining') return h('div', { class: 'panel' }, h('div', { class: 'err' }, 'Shuffle is already done. If you joined earlier, use “Already joined”.'));
