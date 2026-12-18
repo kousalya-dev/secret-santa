@@ -1,0 +1,315 @@
+'use strict';
+const $app = document.getElementById('app');
+const LS = { get: (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }, del: (k) => { try { localStorage.removeItem(k); } catch {} } };
+
+async function api(action, data = {}) {
+  let r, j;
+  try {
+    r = await fetch('/api/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, ...data }) });
+    j = await r.json();
+  } catch { throw new Error('Network problem. Try again.'); }
+  if (!r.ok) throw new Error(j.error || 'Something went wrong');
+  return j;
+}
+
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k.nodeType ? k : document.createTextNode(k));
+  return e;
+}
+function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('on'), 2200); }
+function mount(...nodes) { $app.replaceChildren(...nodes); window.scrollTo({ top: 0 }); }
+const hero = (sub) => h('div', { class: 'hero' }, h('span', { class: 'emoji' }, '🎅'), h('h1', {}, 'Secret Santa'), sub && h('p', {}, sub));
+const field = (label, input, hint) => [h('label', {}, label), input, hint && h('div', { class: 'hint' }, hint)];
+const errBox = () => h('div', { class: 'err', hidden: true });
+function showErr(box, msg) { box.textContent = msg; box.hidden = !msg; }
+async function busy(btn, box, fn) {
+  const t = btn.textContent; btn.disabled = true; btn.replaceChildren(h('span', { class: 'spin' })); if (box) showErr(box, '');
+  try { return await fn(); } catch (e) { if (box) showErr(box, e.message); else toast(e.message); } finally { btn.disabled = false; btn.textContent = t; }
+}
+async function copy(text) {
+  try { await navigator.clipboard.writeText(text); toast('Copied! 🎄'); } catch { prompt('Copy this:', text); }
+}
+
+/* ---------- snow + confetti ---------- */
+(function snow() {
+  const c = document.getElementById('snow'), x = c.getContext('2d'); let w, hh, flakes = [];
+  const size = () => { w = c.width = innerWidth; hh = c.height = innerHeight; flakes = Array.from({ length: Math.min(90, Math.floor(w / 12)) }, () => ({ x: Math.random() * w, y: Math.random() * hh, r: Math.random() * 2.6 + .8, s: Math.random() * .8 + .3, d: Math.random() * Math.PI * 2 })); };
+  size(); addEventListener('resize', size);
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  (function tick() {
+    x.clearRect(0, 0, w, hh); x.fillStyle = 'rgba(255,255,255,.85)';
+    for (const f of flakes) { f.y += f.s; f.d += .01; f.x += Math.sin(f.d) * .4; if (f.y > hh) { f.y = -5; f.x = Math.random() * w; } x.beginPath(); x.arc(f.x, f.y, f.r, 0, 7); x.fill(); }
+    requestAnimationFrame(tick);
+  })();
+})();
+function confetti() {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const c = document.getElementById('confetti'), x = c.getContext('2d'); c.width = innerWidth; c.height = innerHeight;
+  const cols = ['#c8102e', '#f6c453', '#25a56b', '#fff6e5', '#ff6b81'];
+  const ps = Array.from({ length: 140 }, () => ({ x: innerWidth / 2, y: innerHeight / 2.4, vx: (Math.random() - .5) * 16, vy: Math.random() * -15 - 3, g: .35, s: Math.random() * 8 + 4, c: cols[Math.random() * cols.length | 0], a: Math.random() * 6, va: (Math.random() - .5) * .4, life: 1 }));
+  (function tick() {
+    x.clearRect(0, 0, c.width, c.height); let alive = false;
+    for (const p of ps) { p.vy += p.g; p.x += p.vx; p.y += p.vy; p.a += p.va; p.life -= .006; if (p.life > 0 && p.y < c.height + 20) { alive = true; x.save(); x.globalAlpha = Math.max(p.life, 0); x.translate(p.x, p.y); x.rotate(p.a); x.fillStyle = p.c; x.fillRect(-p.s / 2, -p.s / 3, p.s, p.s / 1.6); x.restore(); } }
+    if (alive) requestAnimationFrame(tick); else x.clearRect(0, 0, c.width, c.height);
+  })();
+}
+
+/* ---------- routing ---------- */
+let timer = null;
+function route() {
+  clearInterval(timer); timer = null;
+  const m = location.hash.match(/^#\/r\/([A-Za-z0-9]+)/);
+  if (m) roomPage(m[1].toUpperCase()); else home();
+}
+addEventListener('hashchange', route);
+
+/* ---------- home ---------- */
+function home() {
+  const name = h('input', { placeholder: 'e.g. Office Secret Santa 2026', maxlength: 40 });
+  const pass = h('input', { type: 'password', placeholder: 'min 4 characters', autocomplete: 'new-password' });
+  const e1 = errBox();
+  const create = h('button', { class: 'full' }, '🎄 Create Secret Santa');
+  create.onclick = () => busy(create, e1, async () => {
+    const { code } = await api('createRoom', { name: name.value, hostPass: pass.value });
+    LS.set('ssh:' + code, pass.value); LS.set('tab:' + code, 'host');
+    location.hash = '#/r/' + code;
+  });
+  const code = h('input', { placeholder: 'ABCDE', maxlength: 10, style: 'text-transform:uppercase;letter-spacing:4px;text-align:center' });
+  const go = h('button', { class: 'green full' }, '🎁 Join with code');
+  go.onclick = () => { if (code.value.trim()) location.hash = '#/r/' + code.value.trim().toUpperCase(); };
+  mount(hero('Shuffle names. Pick a card. Keep it secret.'),
+    h('div', { class: 'panel' }, h('h2', {}, "I'm the host"), ...field('Group name', name), ...field('Host passcode', pass, "You'll need this to add names and shuffle. Keep it safe."), e1, create),
+    h('div', { class: 'panel' }, h('h2', {}, 'Got a code?'), ...field('Room code', code), go),
+    h('p', { class: 'sub' }, '🔒 Names are shuffled on the server. Not even the host can see who has whom.'));
+}
+
+/* ---------- room ---------- */
+async function roomPage(code) {
+  mount(hero(), h('div', { class: 'big' }, h('span', { class: 'spin' })));
+  let room;
+  try { room = await api('getRoom', { code }); } catch (e) {
+    mount(hero(), h('div', { class: 'panel' }, h('div', { class: 'err' }, e.message), h('button', { class: 'full', onclick: () => { location.hash = ''; } }, '← Back')));
+    return;
+  }
+  const hostPass = LS.get('ssh:' + code);
+  let tab = LS.get('tab:' + code) || (hostPass ? 'host' : 'play');
+  const content = h('div');
+  const head = h('div');
+  const draw = () => {
+    head.replaceChildren(h('div', { class: 'hero' }, h('span', { class: 'emoji' }, '🎅'), h('h1', {}, room.name), h('p', {}, 'Room ' + room.code)),
+      h('div', { class: 'tabs' },
+        h('button', { class: tab === 'play' ? 'on' : '', onclick: () => { tab = 'play'; LS.set('tab:' + code, tab); draw(); } }, '🎁 Play'),
+        h('button', { class: tab === 'host' ? 'on' : '', onclick: () => { tab = 'host'; LS.set('tab:' + code, tab); draw(); } }, '👑 Host')));
+    clearInterval(timer);
+    (tab === 'host' ? hostTab : playTab)(code, room, content, (r) => { room = r; });
+  };
+  mount(head, content);
+  draw();
+}
+
+/* ---------- host ---------- */
+async function hostTab(code, room, box, setRoom) {
+  let pass = LS.get('ssh:' + code);
+  if (!pass) {
+    const p = h('input', { type: 'password', placeholder: 'Host passcode' }); const e = errBox(); const b = h('button', { class: 'full' }, 'Unlock host panel');
+    b.onclick = () => busy(b, e, async () => { const r = await api('getRoom', { code, hostPass: p.value }); LS.set('ssh:' + code, p.value); setRoom(r); route(); });
+    box.replaceChildren(h('div', { class: 'panel' }, h('h2', {}, 'Host login'), ...field('Passcode', p), e, b));
+    return;
+  }
+  let r;
+  try { r = await api('getRoom', { code, hostPass: pass }); } catch (e) {
+    LS.del('ssh:' + code);
+    box.replaceChildren(h('div', { class: 'panel' }, h('div', { class: 'err' }, e.message), h('button', { class: 'full', onclick: route }, 'Try again')));
+    return;
+  }
+  setRoom(r);
+  const link = location.origin + '/#/r/' + code;
+  const list = h('div', { class: 'chips' });
+  const status = h('div');
+  const shuffleBtn = h('button', { class: 'gold full' }, '🔀 Shuffle names & start');
+  const eShuffle = errBox();
+
+  const names = h('textarea', { placeholder: 'One name per line\nPriya\nArjun\nMeera' });
+  const eAdd = errBox();
+  const add = h('button', { class: 'green full' }, '➕ Add names');
+  add.onclick = () => busy(add, eAdd, async () => {
+    const list = names.value.split(/[\n,]/);
+    r = await api('addPeople', { code, hostPass: pass, names: list }); names.value = ''; paint();
+  });
+
+  function paint() {
+    const drawn = r.phase === 'drawn';
+    list.replaceChildren(...r.people.map((p) => h('div', { class: 'chip' },
+      h('span', { class: 'n' }, p.name),
+      drawn ? h('span', { class: 'tag ' + (p.picked ? 'pick' : '') }, p.picked ? '🎁 picked' : 'waiting')
+            : h('span', { class: 'tag ' + (p.joined ? 'yes' : '') }, p.joined ? '✓ joined' : 'not joined'),
+      !drawn && h('button', { class: 'x', title: 'Remove', onclick: async () => { try { r = await api('removePerson', { code, hostPass: pass, id: p.id }); paint(); } catch (e) { toast(e.message); } } }, '×'))));
+    const joined = r.people.filter((p) => p.joined).length;
+    if (!r.people.length) list.replaceChildren(h('div', { class: 'hint' }, 'No names yet. Add everyone playing, including yourself.'));
+    status.replaceChildren(drawn
+      ? h('div', { class: 'ok' }, `🎉 Shuffled! ${r.taken.length} of ${r.cards} cards picked. Share the link so everyone can reveal theirs.`)
+      : h('div', { class: 'hint' }, `${joined} of ${r.people.length} have added their address. Shuffle unlocks when everyone has joined (min 3).`));
+    shuffleBtn.hidden = drawn;
+    shuffleBtn.disabled = r.people.length < 3 || joined < r.people.length;
+    addPanel.hidden = drawn;
+  }
+  shuffleBtn.onclick = () => {
+    if (!confirm('Shuffle now? No one can be added or removed after this.')) return;
+    busy(shuffleBtn, eShuffle, async () => { r = await api('draw', { code, hostPass: pass }); paint(); confetti(); toast('Shuffled! Nobody can see who has whom 🤫'); });
+  };
+
+  const linkIn = h('input', { value: link, readonly: true, onclick: (e) => e.target.select() });
+  const shareBtn = h('button', { class: 'gold' }, 'Share');
+  shareBtn.onclick = () => (navigator.share ? navigator.share({ title: room.name, text: `Join our Secret Santa 🎅 Room code: ${code}`, url: link }).catch(() => {}) : copy(link));
+  const addPanel = h('div', { class: 'panel' }, h('h2', {}, '1 · Add people'), names, eAdd, add);
+
+  box.replaceChildren(
+    h('div', { class: 'panel' }, h('h2', {}, 'Share with friends'), h('div', { class: 'code' }, code),
+      h('div', { class: 'share' }, linkIn, h('button', { class: 'ghost', onclick: () => copy(link) }, 'Copy'), shareBtn),
+      h('div', { class: 'hint' }, 'Everyone opens the link, picks their own name, and adds address, location link and phone.')),
+    addPanel,
+    h('div', { class: 'panel' }, h('h2', {}, '2 · Shuffle'), list, status, eShuffle, shuffleBtn),
+    h('p', { class: 'sub' }, '🤫 You will not see who has whom. Only each person sees their own giftee.'));
+  paint();
+  timer = setInterval(async () => { try { r = await api('getRoom', { code, hostPass: pass }); paint(); } catch {} }, 6000);
+}
+
+/* ---------- play ---------- */
+function playTab(code, room, box, setRoom) {
+  const sess = LS.get('ss:' + code);
+  if (sess) return enter(code, sess, box, setRoom);
+  joinForms(code, room, box, setRoom);
+}
+
+function joinForms(code, room, box, setRoom, prefill) {
+  const joinable = room.people.filter((p) => !p.joined);
+  const joined = room.people.filter((p) => p.joined);
+  let mode = prefill || (joinable.length && room.phase === 'joining') ? 'join' : 'login';
+  const wrap = h('div');
+  const render = () => {
+    const toggles = h('div', { class: 'tabs' },
+      h('button', { class: mode === 'join' ? 'on' : '', onclick: () => { mode = 'join'; render(); } }, 'New here'),
+      h('button', { class: mode === 'login' ? 'on' : '', onclick: () => { mode = 'login'; render(); } }, 'Already joined'));
+    wrap.replaceChildren(prefill ? null : toggles, mode === 'join' ? joinForm() : loginForm());
+  };
+  function joinForm() {
+    if (room.phase !== 'joining') return h('div', { class: 'panel' }, h('div', { class: 'err' }, 'Shuffle is already done. If you joined earlier, use “Already joined”.'));
+    if (!room.people.length) return h('div', { class: 'panel' }, h('h2', {}, 'Hang on…'), h('p', {}, 'The host has not added names yet. Check back soon.'));
+    const who = h('select', {}, h('option', { value: '' }, '— pick your name —'), ...(prefill ? room.people : joinable).map((p) => h('option', { value: p.id }, p.name)));
+    if (prefill) who.value = prefill.id, who.disabled = true;
+    const pin = h('input', { type: 'password', placeholder: '4–12 letters or digits', autocomplete: 'off', maxlength: 12 });
+    const phone = h('input', { type: 'tel', placeholder: '+91 98765 43210', value: prefill?.phone || '', maxlength: 20 });
+    const addr = h('textarea', { placeholder: 'House / flat no, street, area, city, PIN code', maxlength: 300 }); addr.value = prefill?.address || '';
+    const map = h('input', { type: 'url', placeholder: 'https://maps.app.goo.gl/…', value: prefill?.mapUrl || '', maxlength: 500 });
+    const e = errBox(); const b = h('button', { class: 'full' }, prefill ? '💾 Save changes' : '🎅 Join Secret Santa');
+    b.onclick = () => busy(b, e, async () => {
+      if (!who.value) throw new Error('Pick your name');
+      const r = await api('join', { code, id: who.value, pin: pin.value, phone: phone.value, address: addr.value, mapUrl: map.value });
+      LS.set('ss:' + code, { id: who.value, pin: pin.value }); toast('You are in! 🎄'); enter(code, LS.get('ss:' + code), box, setRoom);
+    });
+    return h('div', { class: 'panel' }, h('h2', {}, prefill ? 'Edit my details' : 'Join the fun'),
+      ...field('Your name', who),
+      ...field(prefill ? 'Your PIN' : 'Create a PIN', pin, prefill ? null : 'You will need this PIN to open your card later. Remember it.'),
+      ...field('Phone number', phone, 'Your Secret Santa will see this so the gift can reach you.'),
+      ...field('Full address', addr),
+      ...field('Location link', map, 'Open Google Maps → your location → Share → copy link.'),
+      e, b);
+  }
+  function loginForm() {
+    if (!joined.length) return h('div', { class: 'panel' }, h('div', { class: 'hint' }, 'Nobody has joined yet.'));
+    const who = h('select', {}, h('option', { value: '' }, '— pick your name —'), ...joined.map((p) => h('option', { value: p.id }, p.name)));
+    const pin = h('input', { type: 'password', placeholder: 'Your PIN', maxlength: 12 });
+    const e = errBox(); const b = h('button', { class: 'green full' }, '🔓 Log in');
+    b.onclick = () => busy(b, e, async () => {
+      if (!who.value) throw new Error('Pick your name');
+      await api('login', { code, id: who.value, pin: pin.value });
+      LS.set('ss:' + code, { id: who.value, pin: pin.value }); enter(code, LS.get('ss:' + code), box, setRoom);
+    });
+    return h('div', { class: 'panel' }, h('h2', {}, 'Welcome back'), ...field('Your name', who), ...field('PIN', pin), e, b);
+  }
+  render();
+  box.replaceChildren(wrap);
+}
+
+async function enter(code, sess, box, setRoom) {
+  box.replaceChildren(h('div', { class: 'big' }, h('span', { class: 'spin' })));
+  let data;
+  try { data = await api('login', { code, id: sess.id, pin: sess.pin }); } catch (e) {
+    LS.del('ss:' + code);
+    const room = await api('getRoom', { code }).catch(() => null);
+    if (room) { joinForms(code, room, box, setRoom); box.prepend(h('div', { class: 'err' }, e.message)); }
+    return;
+  }
+  let { me, room } = data; setRoom(room);
+  const logout = h('p', { class: 'sub' }, `Not ${me.name}? `, h('a', { href: '#', onclick: (ev) => { ev.preventDefault(); LS.del('ss:' + code); route(); } }, 'Switch person'));
+
+  const paint = () => {
+    if (room.phase === 'joining') {
+      box.replaceChildren(
+        h('div', { class: 'panel big' }, h('span', { class: 'e' }, '⏳'), h('h2', {}, `You're in, ${me.name}!`),
+          h('p', {}, 'Waiting for the host to shuffle the names. This page updates automatically.'),
+          h('p', { class: 'hint' }, `${room.people.filter((p) => p.joined).length} of ${room.people.length} joined`)),
+        h('div', { class: 'panel' }, h('h3', {}, 'My details'),
+          h('div', { class: 'info' }, h('b', {}, 'Phone'), me.phone), h('div', { class: 'info' }, h('b', {}, 'Address'), me.address),
+          h('button', { class: 'ghost full', onclick: () => { clearInterval(timer); joinForms(code, room, box, setRoom, me); } }, '✏️ Edit details')),
+        logout);
+      return;
+    }
+    const mine = me.slot;
+    const grid = h('div', { class: 'grid' }, ...Array.from({ length: room.cards }, (_, i) => {
+      const taken = room.taken.includes(i), isMine = mine === i;
+      return h('button', { class: 'card' + (taken && !isMine ? ' taken' : '') + (isMine ? ' mine' : ''), disabled: mine !== null ? !isMine : taken, 'aria-label': 'Card ' + (i + 1), onclick: () => openCard(i) },
+        h('span', { class: 'num' }, i + 1));
+    }));
+    box.replaceChildren(
+      h('div', { class: 'panel' }, h('h2', {}, mine === null ? `Pick a card, ${me.name}` : 'Your card'),
+        h('p', { class: 'hint' }, mine === null
+          ? 'Each card hides a name. Choose one. You can only pick once.'
+          : 'You already picked. Tap your glowing card to see your giftee again.'), grid),
+      logout);
+  };
+  const openCard = (i) => {
+    const mineAlready = me.slot !== null;
+    const btn = h('button', { class: 'gold' }, '🎁 Reveal');
+    const e = errBox();
+    const ov = h('div', { class: 'ov', onclick: (ev) => { if (ev.target === ov) ov.remove(); } },
+      h('div', { class: 'tagcard' },
+        h('div', { class: 'flip' }, h('div', { class: 'card' }, h('span', { class: 'num' }, i + 1))),
+        h('small', {}, mineAlready ? 'Your card' : `Card ${i + 1}`),
+        h('p', { style: 'margin:8px 0 4px;color:#555;font-size:14px' }, mineAlready ? 'Reveal your giftee again?' : 'Ready to find out who you are gifting?'),
+        e, btn, h('button', { class: 'ghost', style: 'color:#8f0a20;border-color:#ccc', onclick: () => ov.remove() }, 'Cancel')));
+    btn.onclick = () => busy(btn, e, async () => {
+      const r = await api('reveal', { code, id: me.id, pin: sess.pin, slot: i });
+      me.slot = r.slot; room = r.room; setRoom(room); showGiftee(ov, r.giftee); paint(); confetti();
+    });
+    document.body.append(ov);
+  };
+  const showGiftee = (ov, g) => {
+    let mapLink = null;
+    try { const u = new URL(g.mapUrl); if (/^https?:$/.test(u.protocol)) mapLink = u.toString(); } catch {}
+    const tel = g.phone.replace(/[^\d+]/g, '');
+    ov.firstChild.replaceChildren(
+      h('small', {}, 'You are Secret Santa for'),
+      h('div', { class: 'who' }, g.name),
+      h('div', { class: 'info' }, h('b', {}, 'Phone'), h('a', { href: 'tel:' + tel, style: 'color:#8f0a20' }, g.phone)),
+      h('div', { class: 'info' }, h('b', {}, 'Address'), g.address),
+      mapLink && h('a', { class: 'btn green', href: mapLink, target: '_blank', rel: 'noopener noreferrer' }, '📍 Open location'),
+      h('button', { onclick: () => copy(`${g.name}\n${g.phone}\n${g.address}\n${mapLink || ''}`) }, '📋 Copy details'),
+      h('button', { class: 'ghost', style: 'color:#555;border-color:#ccc', onclick: () => ov.remove() }, 'Close'),
+      h('p', { class: 'secret' }, '🤫 Shh. Keep it a secret until gift day!'));
+  };
+  paint();
+  timer = setInterval(async () => {
+    if (document.querySelector('.ov')) return;
+    try { const d = await api('login', { code, id: sess.id, pin: sess.pin }); const changed = JSON.stringify(d.room.taken) !== JSON.stringify(room.taken) || d.room.phase !== room.phase || d.room.people.length !== room.people.length; me = d.me; room = d.room; if (changed || room.phase === 'joining') { if (!document.activeElement || document.activeElement === document.body) paint(); } } catch {}
+  }, 5000);
+}
+
+route();
