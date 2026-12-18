@@ -208,18 +208,22 @@ function joinForms(code, room, box, setRoom, prefill) {
     const phone = h('input', { type: 'tel', placeholder: '+91 98765 43210', value: prefill?.phone || '', maxlength: 20 });
     const addr = h('textarea', { placeholder: 'House / flat no, street, area, city, PIN code', maxlength: 300 }); addr.value = prefill?.address || '';
     const map = h('input', { type: 'url', placeholder: 'https://maps.app.goo.gl/…', value: prefill?.mapUrl || '', maxlength: 500 });
+    const apps = h('input', { placeholder: 'e.g. Swiggy, Zomato, Amazon', value: (prefill?.apps || []).join(', '), maxlength: 80 });
+    const appRow = h('div', { class: 'row', style: 'margin-top:8px' }, ...['Swiggy', 'Zomato', 'Blinkit', 'Amazon', 'Flipkart'].map((n) => h('button', { type: 'button', class: 'ghost', onclick: () => { const cur = apps.value.split(',').map((s) => s.trim()).filter(Boolean); if (cur.length < 3 && !cur.some((c) => c.toLowerCase() === n.toLowerCase())) { cur.push(n); apps.value = cur.join(', '); } } }, n)));
     const e = errBox(); const b = h('button', { class: 'full' }, prefill ? '💾 Save changes' : '🎅 Join Secret Santa');
     b.onclick = () => busy(b, e, async () => {
       if (!who.value) throw new Error('Pick your name');
-      const r = await api('join', { code, id: who.value, pin: pin.value, phone: phone.value, address: addr.value, mapUrl: map.value });
+      if (!pin.value || !phone.value.trim() || !addr.value.trim() || !map.value.trim() || !apps.value.trim()) throw new Error('All fields are required');
+      const r = await api('join', { code, id: who.value, pin: pin.value, phone: phone.value, address: addr.value, mapUrl: map.value, apps: apps.value });
       LS.set('ss:' + code, { id: who.value, pin: pin.value }); toast('You are in! 🎄'); enter(code, LS.get('ss:' + code), box, setRoom);
     });
     return h('div', { class: 'panel' }, h('h2', {}, prefill ? 'Edit my details' : 'Join the fun'),
-      ...field('Your name', who),
-      ...field(prefill ? 'Your PIN' : 'Create a PIN', pin, prefill ? null : 'You will need this PIN to open your card later. Remember it.'),
-      ...field('Phone number', phone, 'Your Secret Santa will see this so the gift can reach you.'),
-      ...field('Full address', addr),
-      ...field('Location link', map, 'Open Google Maps → your location → Share → copy link.'),
+      ...field('Your name *', who),
+      ...field(prefill ? 'Your PIN *' : 'Create a PIN *', pin, prefill ? null : 'You will need this PIN to open your card later. Remember it.'),
+      ...field('Phone number *', phone, 'Your Secret Santa will see this so the gift can reach you.'),
+      ...field('Full address *', addr),
+      ...field('Location link *', map, 'Open Google Maps → your location → Share → copy link.'),
+      ...field('Delivery apps at your location *', apps, 'Name 2 or 3 apps that deliver to you, so your Santa knows what to order from.'), appRow,
       e, b);
   }
   function loginForm() {
@@ -257,7 +261,7 @@ async function enter(code, sess, box, setRoom) {
           h('p', {}, 'Waiting for the host to shuffle the names. This page updates automatically.'),
           h('p', { class: 'hint' }, `${room.people.filter((p) => p.joined).length} of ${room.people.length} joined`)),
         h('div', { class: 'panel' }, h('h3', {}, 'My details'),
-          h('div', { class: 'info' }, h('b', {}, 'Phone'), me.phone), h('div', { class: 'info' }, h('b', {}, 'Address'), me.address),
+          h('div', { class: 'info' }, h('b', {}, 'Phone'), me.phone), h('div', { class: 'info' }, h('b', {}, 'Address'), me.address), h('div', { class: 'info' }, h('b', {}, 'Delivery apps'), (me.apps || []).join(', ')),
           h('button', { class: 'ghost full', onclick: () => { clearInterval(timer); joinForms(code, room, box, setRoom, me); } }, '✏️ Edit details')),
         logout);
       return;
@@ -300,8 +304,9 @@ async function enter(code, sess, box, setRoom) {
       h('div', { class: 'who' }, g.name),
       h('div', { class: 'info' }, h('b', {}, 'Phone'), h('a', { href: 'tel:' + tel, style: 'color:#8f0a20' }, g.phone)),
       h('div', { class: 'info' }, h('b', {}, 'Address'), g.address),
+      h('div', { class: 'info' }, h('b', {}, 'Delivery apps there'), (g.apps || []).join(', ')),
       mapLink && h('a', { class: 'btn green', href: mapLink, target: '_blank', rel: 'noopener noreferrer' }, '📍 Open location'),
-      h('button', { onclick: () => copy(`${g.name}\n${g.phone}\n${g.address}\n${mapLink || ''}`) }, '📋 Copy details'),
+      h('button', { onclick: () => copy(`${g.name}\n${g.phone}\n${g.address}\nDelivery apps: ${(g.apps || []).join(', ')}\n${mapLink || ''}`) }, '📋 Copy details'),
       h('button', { class: 'ghost', style: 'color:#555;border-color:#ccc', onclick: () => ov.remove() }, 'Close'),
       h('p', { class: 'secret' }, '🤫 Shh. Keep it a secret until gift day!'));
   };
