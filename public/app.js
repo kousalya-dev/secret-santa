@@ -51,6 +51,54 @@ function shrink(file, max = 480) {
   });
 }
 
+/* Crop a chosen photo to a square (drag to move, slider to zoom). Resolves with a JPEG data URL, or null if cancelled. */
+function cropPhoto(file, out = 480) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onerror = () => { URL.revokeObjectURL(u); reject(new Error('Could not read that image. Try a JPG or PNG.')); };
+    img.onload = () => {
+      const V = 280, base = Math.max(V / img.width, V / img.height);
+      let zoom = 1, ox = (V - img.width * base) / 2, oy = (V - img.height * base) / 2;
+      const size = () => [img.width * base * zoom, img.height * base * zoom];
+      const clamp = () => { const [w, hh] = size(); ox = Math.min(0, Math.max(V - w, ox)); oy = Math.min(0, Math.max(V - hh, oy)); };
+      const cv = h('canvas', { width: V, height: V, class: 'cropcv' });
+      const g = cv.getContext('2d');
+      const draw = () => {
+        const [w, hh] = size();
+        g.clearRect(0, 0, V, V); g.drawImage(img, ox, oy, w, hh);
+        g.save(); g.fillStyle = 'rgba(0,0,0,.55)'; g.beginPath(); g.rect(0, 0, V, V); g.arc(V / 2, V / 2, V / 2 - 6, 0, Math.PI * 2); g.fill('evenodd'); g.restore();
+        g.strokeStyle = '#f6c453'; g.lineWidth = 3; g.beginPath(); g.arc(V / 2, V / 2, V / 2 - 6, 0, Math.PI * 2); g.stroke();
+      };
+      let drag = null;
+      cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); drag = [e.clientX, e.clientY]; });
+      cv.addEventListener('pointermove', (e) => {
+        if (!drag) return;
+        const k = V / cv.getBoundingClientRect().width;
+        ox += (e.clientX - drag[0]) * k; oy += (e.clientY - drag[1]) * k; drag = [e.clientX, e.clientY]; clamp(); draw();
+      });
+      const end = () => { drag = null; };
+      cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+      const zr = h('input', { type: 'range', min: 1, max: 3, step: 0.01, value: 1, 'aria-label': 'Zoom' });
+      zr.oninput = () => {
+        const [w, hh] = size(), cx = (V / 2 - ox) / w, cy = (V / 2 - oy) / hh;
+        zoom = +zr.value; const [w2, h2] = size(); ox = V / 2 - cx * w2; oy = V / 2 - cy * h2; clamp(); draw();
+      };
+      const close = (v) => { URL.revokeObjectURL(u); ov.remove(); resolve(v); };
+      const use = h('button', { class: 'green', onclick: () => {
+        const c = document.createElement('canvas'); c.width = c.height = out;
+        const k = out / V, [w, hh] = size();
+        c.getContext('2d').drawImage(img, ox * k, oy * k, w * k, hh * k);
+        close(c.toDataURL('image/jpeg', 0.85));
+      } }, 'Use photo');
+      const cancel = h('button', { class: 'ghost', onclick: () => close(null) }, 'Cancel');
+      const ov = h('div', { class: 'ov crop' }, h('div', { class: 'tagcard' },
+        h('h3', {}, 'Crop photo'), cv, h('p', { class: 'hint' }, 'Drag to move, slide to zoom'), zr, h('div', { class: 'row' }, cancel, use)));
+      document.body.append(ov); draw();
+    };
+    img.src = u;
+  });
+}
+
 /* ---------- snow + confetti ---------- */
 (function snow() {
   const c = document.getElementById('snow'), x = c.getContext('2d'); let w, hh, flakes = [];
@@ -169,7 +217,8 @@ async function hostTab(code, room, box, setRoom) {
     f.onchange = async () => {
       if (!f.files[0]) return;
       b.disabled = true; b.textContent = '…';
-      try { const data = await shrink(f.files[0]); r = await api('setPhoto', { code, hostPass: pass, id: p.id, data }); thumbs[p.id] = data; toast('Photo saved 📷'); } catch (e) { toast(e.message); }
+      try { const data = await cropPhoto(f.files[0]); if (data) { r = await api('setPhoto', { code, hostPass: pass, id: p.id, data }); thumbs[p.id] = data; toast('Photo saved 📷'); } } catch (e) { toast(e.message); }
+      f.value = '';
       paint();
     };
     return h('span', {}, b, f);
