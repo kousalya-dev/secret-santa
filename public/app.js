@@ -290,8 +290,8 @@ function joinForms(code, room, box, setRoom, prefill) {
     const phone = h('input', { type: 'tel', placeholder: '+91 98765 43210', value: prefill?.phone || '', maxlength: 20 });
     const addr = h('textarea', { placeholder: 'House / flat no, street, area, city, PIN code', maxlength: 300 }); addr.value = prefill?.address || '';
     const map = h('input', { type: 'url', placeholder: 'https://maps.app.goo.gl/…', value: prefill?.mapUrl || '', maxlength: 500 });
-    const apps = h('input', { placeholder: 'e.g. Swiggy, Zomato, Amazon', value: (prefill?.apps || []).join(', '), maxlength: 80 });
-    const appRow = h('div', { class: 'row', style: 'margin-top:8px' }, ...['Swiggy', 'Zomato', 'Blinkit', 'Amazon', 'Flipkart'].map((n) => h('button', { type: 'button', class: 'ghost', onclick: () => { const cur = apps.value.split(',').map((s) => s.trim()).filter(Boolean); if (cur.length < 3 && !cur.some((c) => c.toLowerCase() === n.toLowerCase())) { cur.push(n); apps.value = cur.join(', '); } } }, n)));
+    const apps = h('input', { placeholder: 'e.g. Swiggy, Zomato, Amazon', value: (prefill?.apps || []).join(', '), maxlength: 300 });
+    const appRow = h('div', { class: 'row', style: 'margin-top:8px' }, ...['Swiggy', 'Zomato', 'Blinkit', 'Amazon', 'Flipkart'].map((n) => h('button', { type: 'button', class: 'ghost', onclick: () => { const cur = apps.value.split(',').map((s) => s.trim()).filter(Boolean); if (!cur.some((c) => c.toLowerCase() === n.toLowerCase())) { cur.push(n); apps.value = cur.join(', '); } } }, n)));
     const e = errBox(); const b = h('button', { class: 'full' }, prefill ? '💾 Save changes' : '🎅 Join Secret Santa');
     b.onclick = () => busy(b, e, async () => {
       if (!who.value) throw new Error('Pick your name');
@@ -305,7 +305,7 @@ function joinForms(code, room, box, setRoom, prefill) {
       ...field('Phone number *', phone, 'Your Secret Santa will see this so the gift can reach you.'),
       ...field('Full address *', addr),
       ...field('Location link *', map, 'Open Google Maps → your location → Share → copy link.'),
-      ...field('Delivery apps at your location *', apps, 'Name 2 or 3 apps that deliver to you, so your Santa knows what to order from.'), appRow,
+      ...field('Delivery apps at your location *', apps, 'Add every app that delivers to you (as many as you like), separated by commas, so your Santa knows what to order from.'), appRow,
       e, b);
   }
   function loginForm() {
