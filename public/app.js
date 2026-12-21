@@ -156,6 +156,24 @@ function mapPicker(initial, onAddress) {
   return { el, pos: () => pos };
 }
 
+/* ---------- finale: group artwork, shown once every card is picked ---------- */
+let artP = null, finaleBang = false;
+function loadArt() {
+  if (window.SS_ART) return Promise.resolve(window.SS_ART);
+  if (!artP) artP = new Promise((res, rej) => document.head.append(h('script', { src: 'art.js', onload: () => res(window.SS_ART), onerror: () => { artP = null; rej(new Error('art')); } })));
+  return artP;
+}
+const allPicked = (room) => room.phase === 'drawn' && room.cards > 0 && room.taken.length === room.cards;
+function finale(room) {
+  if (!allPicked(room)) return null;
+  const img = h('img', { class: 'finart', alt: 'Our Secret Santa group, painted', hidden: true });
+  const dl = h('a', { class: 'btn', download: 'our-secret-santa.webp', hidden: true }, '⬇️ Save our picture');
+  loadArt().then((src) => { img.src = src; img.hidden = false; dl.href = src; dl.hidden = false; }).catch(() => {});
+  if (!finaleBang) { finaleBang = true; setTimeout(confetti, 300); }
+  return h('div', { class: 'panel big finale' }, h('span', { class: 'e' }, '🎄'), h('h2', {}, 'Everyone has picked!'),
+    h('p', {}, 'Merry Christmas! Here is our gang, painted.'), img, dl);
+}
+
 /* ---------- snow + confetti ---------- */
 (function snow() {
   const c = document.getElementById('snow'), x = c.getContext('2d'); let w, hh, flakes = [];
@@ -298,6 +316,7 @@ async function hostTab(code, room, box, setRoom) {
     shuffleBtn.hidden = drawn;
     shuffleBtn.disabled = r.people.length < 3 || joined < r.people.length;
     addPanel.hidden = drawn;
+    if (allPicked(r) !== finOn) { finOn = allPicked(r); fin.replaceChildren(...[finale(r)].filter(Boolean)); }
   }
   shuffleBtn.onclick = () => {
     if (!confirm('Shuffle now? No one can be added or removed after this.')) return;
@@ -309,7 +328,10 @@ async function hostTab(code, room, box, setRoom) {
   shareBtn.onclick = () => (navigator.share ? navigator.share({ title: room.name, text: `Join our Secret Santa 🎅 Room code: ${code}`, url: link }).catch(() => {}) : copy(link));
   const addPanel = h('div', { class: 'panel' }, h('h2', {}, '1 · Add people'), names, eAdd, add);
 
+  const fin = h('div');
+  let finOn = false;
   box.replaceChildren(
+    fin,
     h('div', { class: 'panel' }, h('h2', {}, 'Share with friends'), h('div', { class: 'code' }, code),
       h('div', { class: 'share' }, linkIn, h('button', { class: 'ghost', onclick: () => copy(link) }, 'Copy'), shareBtn),
       h('div', { class: 'hint' }, 'Everyone opens the link, picks their own name, and adds address, location link and phone.')),
@@ -412,12 +434,13 @@ async function enter(code, sess, box, setRoom) {
       return h('button', { class: 'card' + (taken && !isMine ? ' taken' : '') + (isMine ? ' mine' : ''), disabled: mine !== null ? !isMine : taken, 'aria-label': 'Card ' + (i + 1), onclick: () => openCard(i) },
         h('span', { class: 'num' }, i + 1));
     }));
-    box.replaceChildren(
+    box.replaceChildren(...[
+      finale(room),
       h('div', { class: 'panel' }, h('h2', {}, mine === null ? `Pick a card, ${me.name}` : 'Your card'),
         h('p', { class: 'hint' }, mine === null
           ? 'Each card hides a name. Choose one. You can only pick once.'
           : 'You already picked. Tap your glowing card to see your giftee again.'), grid),
-      logout);
+      logout].filter(Boolean));
   };
   const openCard = (i) => {
     const mineAlready = me.slot !== null;
