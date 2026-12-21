@@ -80,6 +80,7 @@ let timer = null;
 function route() {
   clearInterval(timer); timer = null;
   const m = location.hash.match(/^#\/([rh])\/([A-Za-z0-9]+)/);
+  window.ssView && window.ssView(m ? (m[1] === 'h' ? 'host' : 'player') : 'home');
   if (m) roomPage(m[2].toUpperCase(), m[1] === 'h'); else home();
 }
 addEventListener('hashchange', route);
@@ -92,6 +93,7 @@ function home() {
   const create = h('button', { class: 'full' }, '🎄 Create Secret Santa');
   create.onclick = () => busy(create, e1, async () => {
     const { code } = await api('createRoom', { name: name.value, hostPass: pass.value });
+    window.ssTrack && window.ssTrack('group_created');
     LS.set('ssh:' + code, pass.value); LS.set('tab:' + code, 'host');
     location.hash = '#/h/' + code;
   });
@@ -192,7 +194,7 @@ async function hostTab(code, room, box, setRoom) {
   }
   shuffleBtn.onclick = () => {
     if (!confirm('Shuffle now? No one can be added or removed after this.')) return;
-    busy(shuffleBtn, eShuffle, async () => { r = await api('draw', { code, hostPass: pass }); paint(); confetti(); toast('Shuffled! Nobody can see who has whom 🤫'); });
+    busy(shuffleBtn, eShuffle, async () => { r = await api('draw', { code, hostPass: pass }); window.ssTrack && window.ssTrack('shuffle_completed', { participants: r.people.length }); paint(); confetti(); toast('Shuffled! Nobody can see who has whom 🤫'); });
   };
 
   const linkIn = h('input', { value: link, readonly: true, onclick: (e) => e.target.select() });
