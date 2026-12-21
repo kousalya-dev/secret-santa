@@ -3,22 +3,52 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Secret Santa 🎅</title>
+<title>Secret Santa Generator | Free Online Gift Exchange Picker</title>
+<meta name="description" content="Free Secret Santa generator. Add names, shuffle privately and let everyone pick a card to reveal who they gift, with address, phone and delivery apps.">
+<meta name="keywords" content="secret santa, secret santa generator, secret santa name picker, gift exchange, online secret santa, christmas gift exchange, office secret santa, random name shuffle">
+<meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="theme-color" content="#0b2a1e">
-<meta property="og:title" content="Secret Santa 🎁">
-<meta property="og:description" content="Pick a card, reveal who you're gifting. Shh, it's a secret!">
+<meta name="application-name" content="Secret Santa">
+<link rel="canonical" href="https://secret-santa-ten-orcin.vercel.app/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Secret Santa">
+<meta property="og:title" content="Secret Santa Generator | Free Online Gift Exchange Picker">
+<meta property="og:description" content="Free Secret Santa generator. Add names, shuffle privately and let everyone pick a card to reveal who they gift, with address, phone and delivery apps.">
+<meta property="og:url" content="https://secret-santa-ten-orcin.vercel.app/">
+<meta property="og:image" content="https://secret-santa-ten-orcin.vercel.app/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="600">
+<meta property="og:image:height" content="315">
+<meta property="og:image:alt" content="Secret Santa, free online gift exchange picker">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Secret Santa Generator | Free Online Gift Exchange Picker">
+<meta name="twitter:description" content="Free Secret Santa generator. Add names, shuffle privately and let everyone pick a card to reveal who they gift, with address, phone and delivery apps.">
+<meta name="twitter:image" content="https://secret-santa-ten-orcin.vercel.app/og.png">
+<meta name="twitter:image:alt" content="Secret Santa, free online gift exchange picker">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎅</text></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&family=Poppins:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://secret-santa-ten-orcin.vercel.app/#website","url":"https://secret-santa-ten-orcin.vercel.app/","name":"Secret Santa","description":"Free Secret Santa generator. Add names, shuffle privately and let everyone pick a card to reveal who they gift, with address, phone and delivery apps.","inLanguage":"en"},{"@type":"WebApplication","@id":"https://secret-santa-ten-orcin.vercel.app/#app","name":"Secret Santa","url":"https://secret-santa-ten-orcin.vercel.app/","description":"Free Secret Santa generator. Add names, shuffle privately and let everyone pick a card to reveal who they gift, with address, phone and delivery apps.","applicationCategory":"EntertainmentApplication","operatingSystem":"Any (web browser)","browserRequirements":"Requires JavaScript","isAccessibleForFree":true,"inLanguage":"en","image":"https://secret-santa-ten-orcin.vercel.app/og.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"isPartOf":{"@id":"https://secret-santa-ten-orcin.vercel.app/#website"}}]}</script>
 </head>
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
 <canvas id="confetti" aria-hidden="true"></canvas>
 <div class="lights" aria-hidden="true"></div>
-<main id="app"></main>
+<main id="app">
+  <div class="hero"><span class="emoji">🎅</span><h1>Secret Santa</h1><p>Free online Secret Santa generator for friends, family and office gift exchanges.</p></div>
+  <div class="panel">
+    <h2>How it works</h2>
+    <p>The host creates a group and adds everyone's name. Each player joins with their address, phone number, map location and the delivery apps available near them.</p>
+    <p>The host shuffles the names. The draw happens on the server, so nobody, not even the host, can see who has whom. Everyone picks a card and reveals the one person they will buy a gift for.</p>
+    <p>Please enable JavaScript to use Secret Santa.</p>
+  </div>
+</main>
+<footer class="foot"><a href="/privacy.html">Privacy</a><span id="cookie-sep" hidden> · </span><button id="cookie-settings" class="linkbtn" type="button" hidden>Cookie settings</button></footer>
 <div id="toast" role="status"></div>
+<script src="site.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
