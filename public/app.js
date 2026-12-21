@@ -99,6 +99,63 @@ function cropPhoto(file, out = 480) {
   });
 }
 
+/* ---------- home location picker (Leaflet + OpenStreetMap, loaded only when needed) ---------- */
+const LF = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
+let leafletP = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  if (leafletP) return leafletP;
+  leafletP = new Promise((resolve, reject) => {
+    document.head.append(h('link', { rel: 'stylesheet', href: LF + 'leaflet.css', integrity: 'sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H', crossorigin: '' }));
+    document.head.append(h('script', { src: LF + 'leaflet.js', integrity: 'sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH', crossorigin: '', onload: resolve, onerror: () => { leafletP = null; reject(new Error('Could not load the map. Check your internet and try again.')); } }));
+  });
+  return leafletP;
+}
+function mapPicker(initial, onAddress) {
+  let pos = initial ? { lat: initial.lat, lng: initial.lng } : null, map = null, marker = null, geoT = null;
+  const status = h('div', { class: 'hint' }, 'Not picked yet. Use your current location or drop the pin on your home.');
+  const mapEl = h('div', { class: 'map' }, h('div', { class: 'big' }, h('span', { class: 'spin' })));
+  const search = h('input', { placeholder: 'Search your area, street or landmark', maxlength: 100 });
+  const sBtn = h('button', { type: 'button', class: 'ghost' }, 'Search');
+  const gps = h('button', { type: 'button', class: 'green' }, '📍 Use my current location');
+  const note = (t) => { status.textContent = t; };
+  async function lookup(url) { const r = await fetch(url, { headers: { Accept: 'application/json' } }); if (!r.ok) throw new Error('lookup failed'); return r.json(); }
+  function set(lat, lng, fly) {
+    pos = { lat: +lat.toFixed(6), lng: +lng.toFixed(6) };
+    if (marker) marker.setLatLng([lat, lng]);
+    else {
+      marker = L.marker([lat, lng], { draggable: true }).addTo(map);
+      marker.on('dragend', () => { const q = marker.getLatLng(); set(q.lat, q.lng); });
+    }
+    if (fly) map.setView([lat, lng], Math.max(map.getZoom(), 17));
+    note('✅ Pinned (' + pos.lat.toFixed(5) + ', ' + pos.lng.toFixed(5) + '). Drag the pin or tap the map to fine-tune.');
+    clearTimeout(geoT);
+    geoT = setTimeout(async () => { try { const d = await lookup('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&lat=' + pos.lat + '&lon=' + pos.lng); if (d && d.display_name && onAddress) onAddress(d.display_name); } catch {} }, 700);
+  }
+  gps.onclick = () => {
+    if (!navigator.geolocation) return note('This device cannot share its location. Search or tap the map instead.');
+    note('Finding you…');
+    navigator.geolocation.getCurrentPosition((p) => set(p.coords.latitude, p.coords.longitude, true), () => note('Could not get your location. Allow location access, or search / tap the map instead.'), { enableHighAccuracy: true, timeout: 15000 });
+  };
+  const doSearch = async () => {
+    const q = search.value.trim(); if (!q) return;
+    note('Searching…');
+    try { const d = await lookup('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(q)); if (!d.length) return note('No match. Try a nearby landmark or tap the map.'); set(+d[0].lat, +d[0].lon, true); } catch { note('Search is unavailable. Tap the map instead.'); }
+  };
+  sBtn.onclick = doSearch;
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } });
+  loadLeaflet().then(() => {
+    mapEl.replaceChildren();
+    map = L.map(mapEl, { zoomControl: true }).setView(pos ? [pos.lat, pos.lng] : [10.5, 76.3], pos ? 17 : 7);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+    map.on('click', (e) => set(e.latlng.lat, e.latlng.lng));
+    if (pos) set(pos.lat, pos.lng);
+    [100, 400, 1000].forEach((t) => setTimeout(() => map && map.invalidateSize(), t));
+  }).catch((e) => { mapEl.replaceChildren(h('div', { class: 'err' }, e.message)); });
+  const el = h('div', {}, gps, h('div', { class: 'row mapsearch', style: 'margin-top:8px' }, search, sBtn), mapEl, status);
+  return { el, pos: () => pos };
+}
+
 /* ---------- snow + confetti ---------- */
 (function snow() {
   const c = document.getElementById('snow'), x = c.getContext('2d'); let w, hh, flakes = [];
@@ -289,14 +346,15 @@ function joinForms(code, room, box, setRoom, prefill) {
     const pin = h('input', { type: 'password', placeholder: '4–12 letters or digits', autocomplete: 'off', maxlength: 12 });
     const phone = h('input', { type: 'tel', placeholder: '+91 98765 43210', value: prefill?.phone || '', maxlength: 20 });
     const addr = h('textarea', { placeholder: 'House / flat no, street, area, city, PIN code', maxlength: 300 }); addr.value = prefill?.address || '';
-    const map = h('input', { type: 'url', placeholder: 'https://maps.app.goo.gl/…', value: prefill?.mapUrl || '', maxlength: 500 });
+    const pick = mapPicker(prefill && prefill.lat != null ? { lat: prefill.lat, lng: prefill.lng } : null, (text) => { if (!addr.value.trim()) addr.value = text; });
     const apps = h('input', { placeholder: 'e.g. Swiggy, Zomato, Amazon', value: (prefill?.apps || []).join(', '), maxlength: 300 });
     const appRow = h('div', { class: 'row', style: 'margin-top:8px' }, ...['Swiggy', 'Zomato', 'Blinkit', 'Amazon', 'Flipkart'].map((n) => h('button', { type: 'button', class: 'ghost', onclick: () => { const cur = apps.value.split(',').map((s) => s.trim()).filter(Boolean); if (!cur.some((c) => c.toLowerCase() === n.toLowerCase())) { cur.push(n); apps.value = cur.join(', '); } } }, n)));
     const e = errBox(); const b = h('button', { class: 'full' }, prefill ? '💾 Save changes' : '🎅 Join Secret Santa');
     b.onclick = () => busy(b, e, async () => {
       if (!who.value) throw new Error('Pick your name');
-      if (!pin.value || !phone.value.trim() || !addr.value.trim() || !map.value.trim() || !apps.value.trim()) throw new Error('All fields are required');
-      const r = await api('join', { code, id: who.value, pin: pin.value, phone: phone.value, address: addr.value, mapUrl: map.value, apps: apps.value });
+      if (!pin.value || !phone.value.trim() || !addr.value.trim() || !apps.value.trim()) throw new Error('All fields are required');
+      const loc = pick.pos(); if (!loc) throw new Error('Pick your home location on the map');
+      const r = await api('join', { code, id: who.value, pin: pin.value, phone: phone.value, address: addr.value, lat: loc.lat, lng: loc.lng, apps: apps.value });
       LS.set('ss:' + code, { id: who.value, pin: pin.value }); toast('You are in! 🎄'); enter(code, LS.get('ss:' + code), box, setRoom);
     });
     return h('div', { class: 'panel' }, h('h2', {}, prefill ? 'Edit my details' : 'Join the fun'),
@@ -304,7 +362,7 @@ function joinForms(code, room, box, setRoom, prefill) {
       ...field(prefill ? 'Your PIN *' : 'Create a PIN *', pin, prefill ? null : 'You will need this PIN to open your card later. Remember it.'),
       ...field('Phone number *', phone, 'Your Secret Santa will see this so the gift can reach you.'),
       ...field('Full address *', addr),
-      ...field('Location link *', map, 'Open Google Maps → your location → Share → copy link.'),
+      ...field('Home location on the map *', pick.el, 'Tap “Use my current location” while you are at home, or search and drop the pin exactly on your house. Your Santa gets a Google Maps link to this pin.'),
       ...field('Delivery apps at your location *', apps, 'Add every app that delivers to you (as many as you like), separated by commas, so your Santa knows what to order from.'), appRow,
       e, b);
   }
