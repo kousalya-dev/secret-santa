@@ -146,7 +146,8 @@ async function hostTab(code, room, box, setRoom) {
     return;
   }
   setRoom(r);
-  const link = location.origin + '/#/r/' + code;
+  const canon = (document.querySelector('link[rel=canonical]') || {}).href;
+  const link = (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) || !canon ? location.origin + '/' : canon) + '#/r/' + code;
   const list = h('div', { class: 'chips' });
   const status = h('div');
   const shuffleBtn = h('button', { class: 'gold full' }, '🔀 Shuffle names & start');
