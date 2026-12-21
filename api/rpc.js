@@ -65,15 +65,14 @@ async function authPerson(room, id, pin) {
 function validDetails(b) {
   const phone = clean(b.phone, 20);
   const address = cleanMulti(b.address, 300);
-  const mapUrl = clean(b.mapUrl, 500);
   if (!/^[+\d][\d\s\-()]{6,18}$/.test(phone)) throw new HttpError(400, 'Enter a valid phone number');
   if (address.length < 8) throw new HttpError(400, 'Enter your full address');
-  let u;
-  try { u = new URL(mapUrl); } catch { throw new HttpError(400, 'Location link must be a valid URL'); }
-  if (!/^https?:$/.test(u.protocol)) throw new HttpError(400, 'Location link must start with http(s)://');
+  const lat = Number(b.lat), lng = Number(b.lng);
+  if (b.lat == null || b.lng == null || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180 || (lat === 0 && lng === 0)) throw new HttpError(400, 'Pick your home location on the map');
+  const mapUrl = 'https://www.google.com/maps?q=' + lat.toFixed(6) + ',' + lng.toFixed(6);
   const apps = [...new Set(String(b.apps ?? '').slice(0, 600).split(/[,\n/&]+/).map((a) => clean(a, 30)).filter(Boolean))];
   if (apps.length < 1) throw new HttpError(400, 'Add at least one delivery app available at your location');
-  return { phone, address, mapUrl: u.toString(), apps };
+  return { phone, address, mapUrl, lat: +lat.toFixed(6), lng: +lng.toFixed(6), apps };
 }
 const validPin = (pin) => {
   pin = String(pin ?? '');
@@ -163,7 +162,7 @@ const actions = {
   async login(b, room) {
     const p = await authPerson(room, b.id, String(b.pin ?? ''));
     return {
-      me: { id: p.id, name: p.name, phone: p.phone, address: p.address, mapUrl: p.mapUrl, apps: p.apps || [], slot: room.slotOf[p.id] ?? null },
+      me: { id: p.id, name: p.name, phone: p.phone, address: p.address, mapUrl: p.mapUrl, lat: p.lat ?? null, lng: p.lng ?? null, apps: p.apps || [], slot: room.slotOf[p.id] ?? null },
       room: publicRoom(room, false),
     };
   },
