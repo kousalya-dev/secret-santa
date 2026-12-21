@@ -71,8 +71,8 @@ function validDetails(b) {
   let u;
   try { u = new URL(mapUrl); } catch { throw new HttpError(400, 'Location link must be a valid URL'); }
   if (!/^https?:$/.test(u.protocol)) throw new HttpError(400, 'Location link must start with http(s)://');
-  const apps = [...new Set(String(b.apps ?? '').split(/[,\n/&]+/).map((a) => clean(a, 30)).filter(Boolean))];
-  if (apps.length < 2 || apps.length > 3) throw new HttpError(400, 'Name 2 or 3 delivery apps available at your location');
+  const apps = [...new Set(String(b.apps ?? '').slice(0, 600).split(/[,\n/&]+/).map((a) => clean(a, 30)).filter(Boolean))];
+  if (apps.length < 1) throw new HttpError(400, 'Add at least one delivery app available at your location');
   return { phone, address, mapUrl: u.toString(), apps };
 }
 const validPin = (pin) => {
