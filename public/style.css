@@ -122,3 +122,11 @@ a{color:var(--gold)}
 .legal p,.legal li{line-height:1.6;opacity:.95}
 .legal ul{padding-left:20px}
 .legal a{color:var(--gold)}
+
+/* photo cropper */
+.crop .cropcv{display:block;width:100%;max-width:280px;margin:8px auto;border-radius:14px;touch-action:none;cursor:grab;background:#000}
+.crop input[type=range]{padding:0;background:none;border:0;box-shadow:none;margin:6px 0 12px;accent-color:var(--red)}
+.crop .row{display:flex;gap:10px}
+.crop .row button{flex:1}
+.crop .hint{font-size:13px;color:#6b5a3a}
+.crop .ghost{color:var(--red2);border-color:var(--red2)}
